@@ -1,0 +1,46 @@
+{
+    "name": "wa.js",
+    "version": "1.0.0",
+    "description": "",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "tsc",
+        "dev": "tsc --watch",
+        "typecheck": "tsc --noEmit",
+        "test": "echo \"Error: no test specified\" && exit 1",
+        "lint": "vp lint",
+        "lint:fix": "vp lint --fix",
+        "format": "vp fmt --write",
+        "format:check": "vp fmt --check"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "devEngines": {
+        "packageManager": {
+            "name": "pnpm",
+            "version": "^11.5.3",
+            "onFail": "download"
+        }
+    },
+    "type": "module",
+    "dependencies": {
+        "@discordjs/collection": "2.1.1",
+        "@whiskeysockets/baileys": "7.0.1"
+    },
+    "devDependencies": {
+        "@types/node": "26.6.11",
+        "typescript": "7.0.2",
+        "vite-plus": "1.8.0"
+    }
+}
