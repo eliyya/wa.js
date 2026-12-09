@@ -1,15 +1,34 @@
-import makeWASocket, { useMultiFileAuthState, type WASocket } from "@whiskeysockets/baileys";
+import makeWASocket, {
+    useMultiFileAuthState,
+    DisconnectReason,
+    type WASocket,
+    type ConnectionState,
+} from "@whiskeysockets/baileys";
+
+import { Boom } from "@hapi/boom";
 
 import type { Client } from "./Client.js";
 import { Events } from "../util/Events.js";
+import { Status } from "../util/Status.js";
 
 export class WhatsAppManager {
     public readonly client: Client;
 
     private _socket: WASocket | null = null;
+    private _status = Status.Idle;
+
+    private _reconnectAttempts = 0;
+    private _reconnectTimer: NodeJS.Timeout | null = null;
+
+    private _connecting: Promise<void> | null = null;
+    private _generation = 0;
 
     constructor(client: Client) {
         this.client = client;
+    }
+
+    public get status(): Status {
+        return this._status;
     }
 
     public get socket(): WASocket {
@@ -20,41 +39,162 @@ export class WhatsAppManager {
         return this._socket;
     }
 
-    public async connect(): Promise<void> {
-        if (this._socket) return;
+    public connect(): Promise<void> {
+        if (this._connecting) {
+            return this._connecting;
+        }
 
-        const { state, saveCreds } = await useMultiFileAuthState(this.client.options.auth);
+        if (this._socket) {
+            return Promise.resolve();
+        }
 
-        const socket = makeWASocket({
-            auth: state,
-        });
+        this._clearReconnectTimer();
 
-        this._socket = socket;
+        const generation = ++this._generation;
 
-        socket.ev.on("creds.update", saveCreds);
+        this._status = Status.Connecting;
 
-        socket.ev.on("connection.update", (update) => {
-            const { connection, qr } = update;
-
-            if (qr) {
-                this.client.emit(Events.QR, qr);
-            }
-
-            if (connection === "open") {
-                this.client.emit(Events.ClientReady, this.client);
-            }
-
-            if (connection === "close") {
-                this._socket = null;
+        const connecting = this._connect(generation).finally(() => {
+            if (this._connecting === connecting) {
+                this._connecting = null;
             }
         });
+
+        this._connecting = connecting;
+
+        return connecting;
+    }
+
+    private async _connect(generation: number): Promise<void> {
+        try {
+            const { state, saveCreds } = await useMultiFileAuthState(this.client.options.auth);
+
+            if (generation !== this._generation) {
+                return;
+            }
+
+            const socket = makeWASocket({
+                auth: state,
+            });
+
+            this._socket = socket;
+
+            socket.ev.on("creds.update", saveCreds);
+
+            socket.ev.on("connection.update", (update) => {
+                if (this._socket !== socket) return;
+
+                this._handleConnectionUpdate(update);
+            });
+        } catch (error) {
+            if (generation === this._generation) {
+                this._status = Status.Disconnected;
+            }
+
+            throw error;
+        }
+    }
+
+    private _handleConnectionUpdate(update: Partial<ConnectionState>): void {
+        const { connection, qr, lastDisconnect } = update;
+
+        if (qr) {
+            this.client.emit(Events.QR, qr);
+        }
+
+        if (connection === "open") {
+            this._status = Status.Ready;
+            this._reconnectAttempts = 0;
+
+            this.client.emit(Events.ClientReady, this.client);
+        }
+
+        if (connection === "close") {
+            this._socket = null;
+
+            const code = (lastDisconnect?.error as Boom | undefined)?.output?.statusCode;
+
+            this._status = Status.Disconnected;
+
+            if (this._shouldReconnect(code)) {
+                this._scheduleReconnect(code);
+            } else {
+                this.client.emit(Events.Disconnect, code);
+            }
+        }
+    }
+
+    private _shouldReconnect(code?: number): boolean {
+        if (code === DisconnectReason.restartRequired) {
+            return true;
+        }
+
+        if (!this.client.options.reconnect) {
+            return false;
+        }
+
+        const recoverable: number[] = [
+            DisconnectReason.connectionClosed,
+            DisconnectReason.connectionLost,
+            DisconnectReason.timedOut,
+            DisconnectReason.unavailableService,
+        ];
+
+        return code === undefined || recoverable.includes(code);
+    }
+
+    private _scheduleReconnect(code?: number): void {
+        this._clearReconnectTimer();
+
+        const { maxReconnectAttempts, reconnectInterval } = this.client.options;
+
+        if (this._reconnectAttempts >= maxReconnectAttempts) {
+            this._status = Status.Disconnected;
+            this.client.emit(Events.Disconnect, code);
+            return;
+        }
+
+        this._status = Status.Reconnecting;
+
+        const attempt = ++this._reconnectAttempts;
+
+        const delay = code === DisconnectReason.restartRequired ? 0 : reconnectInterval;
+
+        this._reconnectTimer = setTimeout(() => {
+            this._reconnectTimer = null;
+
+            void this.connect().catch((error) => {
+                this._scheduleReconnect();
+                this.client.emit(Events.Error, error);
+            });
+        }, delay);
+
+        this.client.emit(Events.Reconnecting, attempt);
+    }
+
+    private _clearReconnectTimer(): void {
+        if (this._reconnectTimer) {
+            clearTimeout(this._reconnectTimer);
+            this._reconnectTimer = null;
+        }
     }
 
     public destroy(): void {
+        ++this._generation;
+
+        this._clearReconnectTimer();
+
         const socket = this._socket;
 
         this._socket = null;
+        this._connecting = null;
+        this._reconnectAttempts = 0;
+        this._status = Status.Disconnected;
 
         socket?.end(undefined);
+    }
+
+    public [Symbol.dispose](): void {
+        this.destroy();
     }
 }

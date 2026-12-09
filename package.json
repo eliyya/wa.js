@@ -36,6 +36,7 @@
     "type": "module",
     "dependencies": {
         "@discordjs/collection": "2.1.1",
+        "@hapi/boom": "^10.0.1",
         "@whiskeysockets/baileys": "7.0.1"
     },
     "devDependencies": {

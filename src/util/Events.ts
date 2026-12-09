@@ -3,4 +3,6 @@ export enum Events {
     QR = "qr",
     Error = "error",
     Debug = "debug",
+    Disconnect = "disconnect",
+    Reconnecting = "reconnecting",
 }
