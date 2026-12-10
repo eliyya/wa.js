@@ -3,6 +3,7 @@ import makeWASocket, {
     DisconnectReason,
     type WASocket,
     type ConnectionState,
+    fetchLatestWaWebVersion,
 } from "@whiskeysockets/baileys";
 
 import { Boom } from "@hapi/boom";
@@ -73,8 +74,11 @@ export class WhatsAppManager {
                 return;
             }
 
+            const { version } = await fetchLatestWaWebVersion();
+
             const socket = makeWASocket({
                 auth: state,
+                version,
             });
 
             this._socket = socket;
