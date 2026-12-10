@@ -1,6 +1,6 @@
 {
     "name": "@eliyya/wa.js",
-    "version": "0.0.4",
+    "version": "0.0.5",
     "description": "",
     "repository": {
         "type": "git",
@@ -42,7 +42,8 @@
     "dependencies": {
         "@discordjs/collection": "2.1.1",
         "@hapi/boom": "^10.0.1",
-        "@whiskeysockets/baileys": "7.0.1"
+        "@whiskeysockets/baileys": "7.0.1",
+        "pino": "^10.4.0"
     },
     "devDependencies": {
         "@types/node": "26.6.11",

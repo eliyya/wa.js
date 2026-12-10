@@ -11,6 +11,10 @@ export class BaseClient<Events extends Record<keyof Events, any[]>> extends Even
         this.options = {
             ...DefaultClientOptions,
             ...options,
+            baileys: {
+                ...DefaultClientOptions.baileys,
+                ...options.baileys,
+            },
         };
     }
 }

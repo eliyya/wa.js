@@ -5,4 +5,6 @@ export enum Events {
     Debug = "debug",
     Disconnect = "disconnect",
     Reconnecting = "reconnecting",
+    SocketCreate = "socketCreate",
+    PendingNotificationsReceived = "pendingNotificationsReceived",
 }

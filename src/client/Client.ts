@@ -3,6 +3,7 @@ import type { ClientOptions } from "../typings/ClientOptions.js";
 import { WhatsAppManager } from "./WhatsAppManager.js";
 import { Status } from "../util/Status.js";
 import { Events } from "../util/Events.js";
+import type { WASocket } from "@whiskeysockets/baileys";
 
 export interface ClientEvents {
     clientReady: [client: Client];
@@ -11,6 +12,9 @@ export interface ClientEvents {
     debug: [message: string];
     disconnect: [code: number | undefined];
     reconnecting: [attempt: number];
+
+    socketCreate: [socket: WASocket];
+    pendingNotificationsReceived: [];
 }
 
 export class Client extends BaseClient<ClientEvents> implements Disposable {

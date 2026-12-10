@@ -5,4 +5,5 @@ export const DefaultClientOptions: Readonly<Required<ClientOptions>> = {
     reconnect: true,
     reconnectInterval: 5000,
     maxReconnectAttempts: 5,
+    baileys: {},
 };

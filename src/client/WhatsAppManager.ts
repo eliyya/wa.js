@@ -5,6 +5,7 @@ import makeWASocket, {
     type ConnectionState,
     fetchLatestWaWebVersion,
 } from "@whiskeysockets/baileys";
+import pino from "pino";
 
 import { Boom } from "@hapi/boom";
 
@@ -74,11 +75,10 @@ export class WhatsAppManager {
                 return;
             }
 
-            const { version } = await fetchLatestWaWebVersion();
-
             const socket = makeWASocket({
+                logger: pino({ level: "silent" }),
+                ...this.client.options.baileys,
                 auth: state,
-                version,
             });
 
             this._socket = socket;
@@ -90,6 +90,16 @@ export class WhatsAppManager {
 
                 this._handleConnectionUpdate(update);
             });
+
+            socket.ev.on("creds.update", saveCreds);
+
+            socket.ev.on("connection.update", (update) => {
+                if (this._socket !== socket) return;
+
+                this._handleConnectionUpdate(update);
+            });
+
+            this.client.emit(Events.SocketCreate, socket);
         } catch (error) {
             if (generation === this._generation) {
                 this._status = Status.Disconnected;
@@ -111,6 +121,10 @@ export class WhatsAppManager {
             this._reconnectAttempts = 0;
 
             this.client.emit(Events.ClientReady, this.client);
+        }
+
+        if (update.receivedPendingNotifications) {
+            this.client.emit(Events.PendingNotificationsReceived);
         }
 
         if (connection === "close") {
@@ -167,9 +181,20 @@ export class WhatsAppManager {
         this._reconnectTimer = setTimeout(() => {
             this._reconnectTimer = null;
 
-            void this.connect().catch((error) => {
+            const connecting = this.connect();
+            const generation = this._generation;
+
+            void connecting.catch((error) => {
+                if (generation !== this._generation) {
+                    return;
+                }
+
                 this._scheduleReconnect();
-                this.client.emit(Events.Error, error);
+
+                this.client.emit(
+                    Events.Error,
+                    error instanceof Error ? error : new Error(String(error)),
+                );
             });
         }, delay);
 
